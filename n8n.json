@@ -1,0 +1,788 @@
+{
+  "nodes": [
+    {
+      "parameters": {
+        "content": "## 📤 UPLOAD VIA TEXTO (JSON)\n\nPOST /webhook/upload-documento\n```json\n{\n  \"text\": \"conteúdo do documento...\",\n  \"fileName\": \"nome.txt\",\n  \"category\": \"categoria\"\n}\n```",
+        "height": 240,
+        "width": 400,
+        "color": 4
+      },
+      "id": "f2b1a09e-fdc3-49b6-b74e-5bc824e49baf",
+      "name": "Nota Upload Texto",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3600,
+        -1296
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 📤 UPLOAD VIA ARQUIVO (form-data)\n\nPOST /webhook/upload-arquivo\nform-data: file + category",
+        "height": 120,
+        "width": 400,
+        "color": 4
+      },
+      "id": "9b3b81a1-81eb-469f-bb4f-5b5213205358",
+      "name": "Nota Upload Arquivo",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        3616,
+        -640
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## ⚙️ COMO FUNCIONA\n\n1️⃣ Recebe texto ou arquivo\n2️⃣ Quebra em chunks de ~800 caracteres\n3️⃣ Gera embedding para cada chunk\n4️⃣ Salva chunk + embedding no Supabase\n5️⃣ Cada chunk vira um registro na tabela 'documents'",
+        "width": 350,
+        "color": 7
+      },
+      "id": "67c1d8f9-efcb-466f-bd0a-9137ad2a22fb",
+      "name": "Nota Explicação",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        4560,
+        -1232
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "upload-documento",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "786ac4fc-9174-4b24-ba57-06828982414a",
+      "name": "Webhook Upload Texto",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        3664,
+        -1008
+      ],
+      "webhookId": "upload-doc-texto"
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $input.first().json;\n\nconst text = input.text || input.content || '';\nconst fileName = input.fileName || input.file_name || 'documento_sem_nome';\nconst category = input.category || 'geral';\nconst description = input.description || '';\n\nif (!text || text.trim().length < 10) {\n  throw new Error('Campo \"text\" obrigatório (mínimo 10 caracteres).');\n}\n\nlet cleanText = text.trim()\n  .replace(/\\r\\n/g, '\\n')\n  .replace(/\\n{3,}/g, '\\n\\n')\n  .replace(/[ \\t]{2,}/g, ' ');\n\n// Limitar a ~100.000 caracteres (~25.000 tokens) por envio\nconst MAX_CHARS = 100000;\n\nif (cleanText.length > MAX_CHARS) {\n  // Quebrar em partes e enviar só a primeira\n  // As outras partes serão enviadas separadamente\n  const parts = [];\n  for (let i = 0; i < cleanText.length; i += MAX_CHARS) {\n    parts.push(cleanText.substring(i, i + MAX_CHARS));\n  }\n  \n  // Retornar múltiplos itens, um para cada parte\n  return parts.map((part, index) => ({\n    json: {\n      text: part,\n      fileName: `${fileName}_parte_${index + 1}`,\n      category: category,\n      description: `${description} (Parte ${index + 1} de ${parts.length})`,\n      charCount: part.length,\n      totalParts: parts.length,\n      partNumber: index + 1,\n      uploadTimestamp: new Date().toISOString()\n    }\n  }));\n}\n\nreturn [{\n  json: {\n    text: cleanText,\n    fileName: fileName,\n    category: category,\n    description: description,\n    charCount: cleanText.length,\n    totalParts: 1,\n    partNumber: 1,\n    uploadTimestamp: new Date().toISOString()\n  }\n}];"
+      },
+      "id": "629bc673-bff1-405b-ae4a-11ac36018896",
+      "name": "Validar e Limpar Texto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3904,
+        -1008
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "id"
+        },
+        "options": {
+          "queryName": {
+            "__rl": true,
+            "value": "match_documents",
+            "mode": "id"
+          }
+        }
+      },
+      "id": "81065106-1302-45ab-b303-a6495cde190a",
+      "name": "Supabase Insert Texto",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1,
+      "position": [
+        4160,
+        -1008
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "9yUcePfOjlLOuKFN",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-large",
+        "options": {
+          "dimensions": 1536
+        }
+      },
+      "id": "1a60d1a5-4f08-43e7-a78f-bf6ba28c7fa8",
+      "name": "Embeddings Texto",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1,
+      "position": [
+        4080,
+        -800
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "8KF6SnYjrnNTl7Tc",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "={{ $('Validar e Limpar Texto').item.json.fileName }}"
+              },
+              {
+                "name": "category",
+                "value": "={{ $('Validar e Limpar Texto').item.json.category }}"
+              },
+              {
+                "name": "description",
+                "value": "={{ $('Validar e Limpar Texto').item.json.description }}"
+              },
+              {
+                "name": "upload_date",
+                "value": "={{ $('Validar e Limpar Texto').item.json.uploadTimestamp }}"
+              },
+              {
+                "name": "total_chars",
+                "value": "={{ $('Validar e Limpar Texto').item.json.charCount }}"
+              },
+              {
+                "name": "type",
+                "value": "text_upload"
+              }
+            ]
+          }
+        }
+      },
+      "id": "636052e7-fd7b-49f0-ac2d-e41e41119587",
+      "name": "Document Loader Texto",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1,
+      "position": [
+        4288,
+        -848
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 800,
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "id": "e00a3f27-9e47-428f-a4bb-214dd0a1d3b2",
+      "name": "Text Splitter Texto",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        4288,
+        -672
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const input = $('Validar e Limpar Texto').first().json;\n\nreturn [{\n  json: {\n    success: true,\n    message: `✅ Documento \"${input.fileName}\" processado com sucesso!`,\n    details: {\n      fileName: input.fileName,\n      category: input.category,\n      totalCharacters: input.charCount,\n      estimatedChunks: Math.ceil(input.charCount / 600),\n      chunkSize: 800,\n      chunkOverlap: 200,\n      timestamp: input.uploadTimestamp\n    },\n    info: 'O documento foi quebrado em chunks, cada chunk recebeu um embedding e foi salvo no banco para busca por similaridade.'\n  }\n}];"
+      },
+      "id": "668807f4-22c8-423b-a4d3-161477f1c3db",
+      "name": "Resposta Upload Texto",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4464,
+        -1008
+      ]
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "upload-arquivo",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "d2ba39c2-9da0-4004-affb-6e59df8b1968",
+      "name": "Webhook Upload Arquivo",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2,
+      "position": [
+        3664,
+        -448
+      ],
+      "webhookId": "upload-doc-arquivo"
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "binaryPropertyName": "file",
+        "options": {}
+      },
+      "id": "8e03e82e-493c-4c41-9545-a8e5b10f9556",
+      "name": "Extrair Texto do Arquivo",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        4112,
+        -448
+      ]
+    },
+    {
+      "parameters": {
+        "mode": "insert",
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "id"
+        },
+        "options": {
+          "queryName": {
+            "__rl": true,
+            "value": "match_documents",
+            "mode": "id"
+          }
+        }
+      },
+      "id": "28f10b44-6723-429d-897e-138e0fddb475",
+      "name": "Supabase Insert Arquivo",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1,
+      "position": [
+        4336,
+        -448
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "9yUcePfOjlLOuKFN",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-large",
+        "options": {
+          "dimensions": 1536
+        }
+      },
+      "id": "8815f9ac-2d36-47a6-8648-2874a8e4db16",
+      "name": "Embeddings Arquivo",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1,
+      "position": [
+        4256,
+        -240
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "8KF6SnYjrnNTl7Tc",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {
+          "metadata": {
+            "metadataValues": [
+              {
+                "name": "source",
+                "value": "={{ $('Processar Arquivo1').item.json.fileName }}"
+              },
+              {
+                "name": "category",
+                "value": "={{ $('Processar Arquivo1').item.json.category }}"
+              },
+              {
+                "name": "description",
+                "value": "={{ $('Processar Arquivo1').item.json.description }}"
+              },
+              {
+                "name": "file_type",
+                "value": "={{ $('Processar Arquivo1').item.json.mimeType }}"
+              },
+              {
+                "name": "upload_date",
+                "value": "={{ $('Processar Arquivo1').item.json.uploadTimestamp }}"
+              },
+              {
+                "name": "type",
+                "value": "file_upload"
+              }
+            ]
+          }
+        }
+      },
+      "id": "6170adfa-da9c-4d70-b063-6a25ee337a81",
+      "name": "Document Loader Arquivo",
+      "type": "@n8n/n8n-nodes-langchain.documentDefaultDataLoader",
+      "typeVersion": 1,
+      "position": [
+        4464,
+        -288
+      ]
+    },
+    {
+      "parameters": {
+        "chunkSize": 800,
+        "chunkOverlap": 200,
+        "options": {}
+      },
+      "id": "18985ab0-6c3a-4f3a-bd52-70bf47d0b56f",
+      "name": "Text Splitter Arquivo",
+      "type": "@n8n/n8n-nodes-langchain.textSplitterRecursiveCharacterTextSplitter",
+      "typeVersion": 1,
+      "position": [
+        4464,
+        -112
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const info = $('Processar Arquivo1').first().json;\n\nreturn [{\n  json: {\n    success: true,\n    message: `✅ Arquivo \"${info.fileName}\" processado com sucesso!`,\n    details: {\n      fileName: info.fileName,\n      fileType: info.mimeType,\n      category: info.category,\n      chunkSize: 800,\n      chunkOverlap: 200,\n      timestamp: info.uploadTimestamp\n    },\n    info: 'O arquivo foi lido, o texto foi extraído, quebrado em chunks com overlap, cada chunk recebeu um embedding e foi salvo no banco.'\n  }\n}];"
+      },
+      "id": "2d9aa6d3-c457-4ebc-93d8-4ae5ed60ed07",
+      "name": "Resposta Upload Arquivo",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        4624,
+        -448
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "const items = $input.all();\nconst binaryKeys = Object.keys(items[0].binary || {});\n\nif (binaryKeys.length === 0) {\n  throw new Error('Nenhum arquivo enviado. Use form-data com campo \"file\".');\n}\n\nconst binaryKey = binaryKeys[0];\nconst fileInfo = items[0].binary[binaryKey];\nconst fileName = fileInfo.fileName || 'arquivo_desconhecido';\nconst mimeType = fileInfo.mimeType || 'unknown';\n\nconst supportedTypes = [\n  'application/pdf',\n  'text/plain',\n  'text/csv',\n  'application/vnd.openxmlformats-officedocument.wordprocessingml.document',\n  'application/msword'\n];\n\nconst category = items[0].json.category || 'geral';\nconst description = items[0].json.description || '';\n\nreturn [{\n  json: {\n    fileName: fileName,\n    mimeType: mimeType,\n    fileSize: fileInfo.fileSize,\n    category: category,\n    description: description,\n    binaryKey: binaryKey,\n    uploadTimestamp: new Date().toISOString()\n  },\n  binary: items[0].binary\n}];"
+      },
+      "id": "74bde5bd-b59b-4aa8-971c-73d8a1e364d8",
+      "name": "Processar Arquivo1",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        3904,
+        -448
+      ]
+    },
+    {
+      "parameters": {
+        "content": "## 🔗 Conexões dos nós\n\n```\nChat Trigger → AI Agent\n   ├── OpenAI Chat Model (cérebro)\n   ├── Window Buffer Memory (memória)\n   └── Vector Store Tool (busca)\n         └── Supabase Vector Store\n               └── Embeddings OpenAI\n```",
+        "height": 280,
+        "width": 350,
+        "color": 7
+      },
+      "id": "daf46879-af5e-4816-aff5-f37fe35d6fb7",
+      "name": "Nota Conexões",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        6064,
+        -784
+      ]
+    },
+    {
+      "parameters": {
+        "public": true,
+        "initialMessages": "Olá! 👋 Sou seu assistente inteligente.\n\nTenho acesso a todos os documentos da base de conhecimento e posso responder suas perguntas com precisão.\n\nFaço busca semântica: não preciso das palavras exatas, entendo o significado da sua pergunta!\n\n**Como posso ajudar?**",
+        "options": {
+          "inputPlaceholder": "Digite sua pergunta sobre os documentos...",
+          "subtitle": "Busca inteligente por similaridade em documentos",
+          "title": "Assistente RAG"
+        }
+      },
+      "id": "b026199d-81af-44ef-83bc-f70243ccf2ff",
+      "name": "Chat Trigger",
+      "type": "@n8n/n8n-nodes-langchain.chatTrigger",
+      "typeVersion": 1.1,
+      "position": [
+        5376,
+        -480
+      ],
+      "webhookId": "rag-chat"
+    },
+    {
+      "parameters": {
+        "options": {
+          "systemMessage": "Você é um assistente especialista altamente preciso que responde perguntas com base em documentos armazenados.\n\nVocê tem acesso à ferramenta \"buscar_documentos\" que faz busca por SIMILARIDADE SEMÂNTICA nos chunks de documentos do banco de dados.\n\n## COMO FUNCIONA A BUSCA:\n- Os documentos foram quebrados em trechos (chunks) de ~800 caracteres\n- Cada chunk tem um embedding vetorial\n- Quando você busca, o sistema encontra os chunks cujo significado é mais SIMILAR à sua busca\n- Você recebe os trechos mais relevantes + metadados (fonte, categoria, etc.)\n\n## REGRAS OBRIGATÓRIAS:\n1. SEMPRE use a ferramenta \"buscar_documentos\" ANTES de responder qualquer pergunta\n2. Se a primeira busca não retornar resultados bons, REFORMULE e busque novamente com termos diferentes\n3. Para perguntas complexas, faça 2-3 buscas com ângulos diferentes\n4. Responda SOMENTE com base nos trechos retornados pela ferramenta\n5. Se não encontrar a informação, diga: \"Não encontrei essa informação nos documentos disponíveis.\"\n6. CITE A FONTE: mencione o nome do documento (campo 'source' nos metadados)\n7. Responda SEMPRE no mesmo idioma da pergunta do usuário\n8. Use formatação markdown para organizar a resposta\n9. Se vários chunks trazem informações complementares, COMBINE-os na resposta\n10. Indique se a informação veio de um único trecho ou de múltiplos documentos\n\n## ESTRATÉGIA DE BUSCA:\n- Extraia os termos-chave da pergunta do usuário\n- Busque usando frases semânticas descritivas\n- Se não encontrar, tente sinônimos ou termos relacionados\n- Para perguntas amplas, faça buscas específicas sobre cada aspecto\n\n## FORMATO DA RESPOSTA:\n- Resposta clara e direta\n- Use tópicos quando houver múltiplos pontos\n- Ao final, cite: 📄 Fonte: [nome do documento]\n- Se combinou múltiplos documentos, liste todas as fontes"
+        }
+      },
+      "id": "5193da12-34fa-4ff5-9402-c0b5a8e22d7f",
+      "name": "AI Agent",
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 1.7,
+      "position": [
+        5664,
+        -480
+      ]
+    },
+    {
+      "parameters": {
+        "model": "gpt-4o",
+        "options": {
+          "maxTokens": 4096,
+          "temperature": 0.15
+        }
+      },
+      "id": "e462a80e-5a7d-4b92-a302-e6a698bde2bf",
+      "name": "OpenAI Chat Model",
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1,
+      "position": [
+        5488,
+        -240
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "8KF6SnYjrnNTl7Tc",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "contextWindowLength": 15
+      },
+      "id": "15a2d544-7a4f-4af6-80f3-0f80cd9323fe",
+      "name": "Window Buffer Memory",
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.2,
+      "position": [
+        5632,
+        -192
+      ]
+    },
+    {
+      "parameters": {
+        "name": "buscar_documentos",
+        "description": "Busca trechos de documentos relevantes na base de conhecimento usando similaridade semântica (cosine similarity). Os documentos foram quebrados em chunks de ~800 caracteres com overlap de 200. Passe uma frase descritiva do que você está procurando. A ferramenta retorna os chunks mais similares semanticamente à sua busca, junto com metadados como fonte, categoria e data de upload. Use esta ferramenta SEMPRE antes de responder qualquer pergunta.",
+        "topK": 10
+      },
+      "id": "ba409ee5-0bec-4fa8-b072-193b4bfbf59b",
+      "name": "Vector Store Tool",
+      "type": "@n8n/n8n-nodes-langchain.toolVectorStore",
+      "typeVersion": 1,
+      "position": [
+        5776,
+        -240
+      ]
+    },
+    {
+      "parameters": {
+        "tableName": {
+          "__rl": true,
+          "value": "documents",
+          "mode": "list",
+          "cachedResultName": "documents"
+        },
+        "options": {}
+      },
+      "id": "bbea8efd-45cf-45d4-ab47-f34e259367bc",
+      "name": "Supabase Vector Store",
+      "type": "@n8n/n8n-nodes-langchain.vectorStoreSupabase",
+      "typeVersion": 1,
+      "position": [
+        5696,
+        64
+      ],
+      "credentials": {
+        "supabaseApi": {
+          "id": "9yUcePfOjlLOuKFN",
+          "name": "Supabase account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "content": "## 🤖 CHAT RAG - Como funciona\n\n1️⃣ Usuário faz uma pergunta\n2️⃣ AI Agent usa a tool para buscar chunks similares no banco\n3️⃣ Supabase retorna os chunks mais relevantes (por similaridade cosine)\n4️⃣ GPT-4o lê os chunks e MONTA uma resposta precisa\n5️⃣ Resposta é enviada ao usuário com citação das fontes\n\n**A busca é semântica:** não precisa das palavras exatas,\no sistema entende o SIGNIFICADO da pergunta.",
+        "height": 220,
+        "width": 500,
+        "color": 6
+      },
+      "id": "73bed5e6-0c97-40f6-a3b4-de3fe6b0b47a",
+      "name": "Nota Explicação1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5264,
+        -784
+      ]
+    },
+    {
+      "parameters": {
+        "model": "text-embedding-3-large",
+        "options": {
+          "dimensions": 1536
+        }
+      },
+      "id": "19fa777c-3c45-4623-8733-4f5bd45a0f5c",
+      "name": "Embeddings OpenAI2",
+      "type": "@n8n/n8n-nodes-langchain.embeddingsOpenAi",
+      "typeVersion": 1,
+      "position": [
+        5696,
+        336
+      ],
+      "credentials": {
+        "openAiApi": {
+          "id": "8KF6SnYjrnNTl7Tc",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-4.1-mini"
+        },
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.2,
+      "position": [
+        6032,
+        -64
+      ],
+      "id": "e501a327-3b35-4cc2-95ac-26936b81b679",
+      "name": "OpenAI Chat Model1",
+      "credentials": {
+        "openAiApi": {
+          "id": "8KF6SnYjrnNTl7Tc",
+          "name": "OpenAi account"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Webhook Upload Texto": {
+      "main": [
+        [
+          {
+            "node": "Validar e Limpar Texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Validar e Limpar Texto": {
+      "main": [
+        [
+          {
+            "node": "Supabase Insert Texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Insert Texto": {
+      "main": [
+        [
+          {
+            "node": "Resposta Upload Texto",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Texto": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Insert Texto",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Loader Texto": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase Insert Texto",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Splitter Texto": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Document Loader Texto",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook Upload Arquivo": {
+      "main": [
+        [
+          {
+            "node": "Processar Arquivo1",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extrair Texto do Arquivo": {
+      "main": [
+        [
+          {
+            "node": "Supabase Insert Arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Insert Arquivo": {
+      "main": [
+        [
+          {
+            "node": "Resposta Upload Arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings Arquivo": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Insert Arquivo",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Document Loader Arquivo": {
+      "ai_document": [
+        [
+          {
+            "node": "Supabase Insert Arquivo",
+            "type": "ai_document",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Text Splitter Arquivo": {
+      "ai_textSplitter": [
+        [
+          {
+            "node": "Document Loader Arquivo",
+            "type": "ai_textSplitter",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Processar Arquivo1": {
+      "main": [
+        [
+          {
+            "node": "Extrair Texto do Arquivo",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chat Trigger": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Window Buffer Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Vector Store Tool": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Supabase Vector Store": {
+      "ai_vectorStore": [
+        [
+          {
+            "node": "Vector Store Tool",
+            "type": "ai_vectorStore",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Embeddings OpenAI2": {
+      "ai_embedding": [
+        [
+          {
+            "node": "Supabase Vector Store",
+            "type": "ai_embedding",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model1": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Vector Store Tool",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "pinData": {},
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "f79f19dbba6705bec7cc5d7dcc26e6571c063b9ad333227cb5dd39b45d30a482"
+  }
+}
