@@ -2,7 +2,7 @@
   "nodes": [
     {
       "parameters": {
-        "content": "## 📤 UPLOAD VIA TEXTO (JSON)\n\nPOST /webhook/upload-documento\n```json\n{\n  \"text\": \"conteúdo do documento...\",\n  \"fileName\": \"nome.txt\",\n  \"category\": \"categoria\"\n}\n```",
+        "content": "## 📤 UPLOAD VIA TEXTO (JSON)\n\nPOST /webhook/upload-documento\n```json\n{\n  \"text\": \"conteúdo do documento...\",\n  \"fileName\": \"nome.txt\",\n  \"category\": \"categoria\"\n}\n\n",
         "height": 240,
         "width": 400,
         "color": 4
@@ -399,8 +399,8 @@
       "type": "@n8n/n8n-nodes-langchain.chatTrigger",
       "typeVersion": 1.1,
       "position": [
-        5376,
-        -480
+        5232,
+        -512
       ],
       "webhookId": "rag-chat"
     },
@@ -556,6 +556,39 @@
           "name": "OpenAi account"
         }
       }
+    },
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "chat",
+        "responseMode": "lastNode",
+        "options": {}
+      },
+      "id": "26e0fc03-331c-4c4c-a21a-64ebe1f7c03f",
+      "name": "Webhook API",
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 1.1,
+      "position": [
+        5248,
+        -336
+      ],
+      "webhookId": "49841562-48d1-437f-b046-d87e2d0d518e"
+    },
+    {
+      "parameters": {
+        "content": "## 📤 CHAT VIA Webhook (JSON)\n\nPOST /webhook/chat\n```json\n{\n  \"sessionId\": \"0c882e7debcb41c8b21ac226b7bcb5ab\",\n  \"chatInput\": \"Como funciona o machine    learning?\"\n}\n```",
+        "height": 240,
+        "width": 576,
+        "color": 4
+      },
+      "id": "cec3b7ec-77db-423e-b4aa-42d14d8a927a",
+      "name": "Nota Upload Texto1",
+      "type": "n8n-nodes-base.stickyNote",
+      "typeVersion": 1,
+      "position": [
+        5024,
+        -16
+      ]
     }
   ],
   "connections": {
@@ -774,6 +807,17 @@
           {
             "node": "Vector Store Tool",
             "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Webhook API": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
             "index": 0
           }
         ]
